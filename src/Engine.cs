@@ -14,6 +14,22 @@ namespace Defaults4Me
         public string Ext, Group, Now, Target;
         public bool Selected = true, Already;
         public SetResult? Result;
+
+        /// <summary>Already the default and untouched in this run: shown greyed, cannot be ticked.</summary>
+        public bool Locked { get { return Already && Result == null; } }
+
+        public string StatusText()
+        {
+            if (Result != null) return Lang.T("result." + Result.ToString().ToLowerInvariant());
+            return Already ? Lang.T("state.same") : "";
+        }
+
+        /// <summary>Marks the row as already set (and unselected) when Windows already opens it with Target.</summary>
+        public void Mark(string effectiveProgId)
+        {
+            Already = string.Equals(effectiveProgId, Target, StringComparison.OrdinalIgnoreCase);
+            Selected = !Already;
+        }
     }
 
     static class Engine
@@ -23,7 +39,7 @@ namespace Defaults4Me
             return app.Types.OrderBy(t => t.Key)
                 .Select(t => new Row { Ext = t.Key, Target = t.Value, Group = Groups.Of(t.Key) })
                 .Where(r => groups == null || groups.Count == 0 || groups.Contains(r.Group))
-                .Select(r => { r.Now = Apps.Describe(r.Ext, apps); r.Already = string.Equals(Native.EffectiveProgId(r.Ext), r.Target, StringComparison.OrdinalIgnoreCase); r.Selected = !r.Already; return r; })
+                .Select(r => { string pid = Native.EffectiveProgId(r.Ext); r.Now = Apps.Describe(r.Ext, apps, pid); r.Mark(pid); return r; })
                 .ToList();
         }
 
@@ -46,11 +62,12 @@ namespace Defaults4Me
             return rows;
         }
 
-        public static List<Row> ImportProfile(string file)
+        /// <summary>force: select every row, even those already set.</summary>
+        public static List<Row> ImportProfile(string file, bool force = false)
         {
             var rows = Store.ReadPairs(file).Where(p => p.Value.Length > 0)
                 .Select(p => new Row { Ext = p.Key, Target = p.Value, Group = Groups.Of(p.Key) }).ToList();
-            foreach (var r in rows) { r.Already = string.Equals(Native.EffectiveProgId(r.Ext), r.Target, StringComparison.OrdinalIgnoreCase); r.Selected = !r.Already; }
+            if (!force) foreach (var r in rows) r.Mark(Native.EffectiveProgId(r.Ext));
             return rows;
         }
 

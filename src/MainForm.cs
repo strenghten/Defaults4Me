@@ -4,6 +4,7 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Windows.Forms;
+using System.Windows.Forms.VisualStyles;
 
 namespace Defaults4Me
 {
@@ -12,7 +13,7 @@ namespace Defaults4Me
         readonly ComboBox appBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 340 };
         readonly FlowLayoutPanel groupPanel = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Dock = DockStyle.Fill };
         readonly Dictionary<string, CheckBox> groupBoxes = new Dictionary<string, CheckBox>();
-        readonly ListView list = new ListView { View = View.Details, CheckBoxes = false, FullRowSelect = true, Dock = DockStyle.Fill, HideSelection = false };
+        readonly ListView list = new ListView { View = View.Details, FullRowSelect = true, Dock = DockStyle.Fill, HideSelection = false };
         readonly Button applyBtn = new Button { AutoSize = true }, undoBtn = new Button { AutoSize = true }, settingsBtn = new Button { AutoSize = true }, moreBtn = new Button { AutoSize = true };
         readonly Label status = new Label { AutoSize = true, Dock = DockStyle.Fill, Padding = new Padding(0, 6, 0, 0) };
         readonly ContextMenuStrip more = new ContextMenuStrip();
@@ -55,8 +56,8 @@ namespace Defaults4Me
             list.Columns.Add(Lang.T("col.status"), 170);
             list.ColumnClick += (s, e) => { sortDesc = sortCol == e.Column && !sortDesc; sortCol = e.Column; Fill(); };
             list.StateImageList = CheckImages();
-            list.MouseClick += (s, e) => { var h = list.HitTest(e.Location); if (h.Item != null && h.Location == ListViewHitTestLocations.StateImage) Toggle(h.Item); };
-            list.KeyDown += (s, e) => { if (e.KeyCode == Keys.Space) { foreach (ListViewItem it in list.SelectedItems) Toggle(it); e.Handled = true; } };
+            list.MouseClick += (s, e) => { var h = list.HitTest(e.Location); if (h.Item != null && h.Location == ListViewHitTestLocations.StateImage) { Toggle(h.Item); UpdateButtons(); } };
+            list.KeyDown += (s, e) => { if (e.KeyCode == Keys.Space) { foreach (ListViewItem it in list.SelectedItems) Toggle(it); UpdateButtons(); e.Handled = true; } };
 
             var bottom = new TableLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, ColumnCount = 5, Padding = new Padding(10, 4, 10, 10) };
             bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -115,26 +116,19 @@ namespace Defaults4Me
             Fill();
         }
 
-        static string StatusText(Row r)
-        {
-            if (r.Result != null) return Lang.T("result." + r.Result.ToString().ToLowerInvariant());
-            return r.Already ? Lang.T("state.same") : "";
-        }
-
         void Fill()
         {
-            Func<Row, string>[] keys = { r => r.Ext, r => Lang.T("group." + r.Group), r => r.Now, r => r.Target, StatusText };
+            Func<Row, string>[] keys = { r => r.Ext, r => Lang.T("group." + r.Group), r => r.Now, r => r.Target, r => r.StatusText() };
             var ordered = sortDesc ? rows.OrderByDescending(keys[sortCol], StringComparer.CurrentCultureIgnoreCase) : rows.OrderBy(keys[sortCol], StringComparer.CurrentCultureIgnoreCase);
             list.BeginUpdate();
             list.Items.Clear();
             foreach (var r in ordered)
             {
-                var it = new ListViewItem(new[] { r.Ext, Lang.T("group." + r.Group), r.Now, r.Target, StatusText(r) }) { Tag = r, UseItemStyleForSubItems = false };
-                it.StateImageIndex = r.Already && r.Result == null ? 2 : r.Selected ? 1 : 0;
-                Color fore = r.Already && r.Result == null ? SystemColors.GrayText : list.ForeColor;
+                var it = new ListViewItem(new[] { r.Ext, Lang.T("group." + r.Group), r.Now, r.Target, r.StatusText() }) { Tag = r, UseItemStyleForSubItems = false, StateImageIndex = StateImage(r) };
+                Color fore = r.Locked ? SystemColors.GrayText : list.ForeColor;
                 foreach (ListViewItem.ListViewSubItem si in it.SubItems) si.ForeColor = fore;
                 var st = it.SubItems[4];
-                if (r.Result == SetResult.Ok || (r.Already && r.Result == null)) st.ForeColor = Color.ForestGreen;
+                if (r.Result == SetResult.Ok || r.Locked) st.ForeColor = Color.ForestGreen;
                 else if (r.Result != null) st.ForeColor = Color.Firebrick;
                 list.Items.Add(it);
             }
@@ -142,22 +136,25 @@ namespace Defaults4Me
             UpdateButtons();
         }
 
-        void Toggle(ListViewItem it)
+        static void Toggle(ListViewItem it)
         {
             var r = it.Tag as Row;
-            if (r == null || (r.Already && r.Result == null)) return;
+            if (r == null || r.Locked) return;
             r.Selected = !r.Selected;
-            it.StateImageIndex = r.Selected ? 1 : 0;
-            UpdateButtons();
+            it.StateImageIndex = StateImage(r);
         }
+
+        // Order of the images built in CheckImages().
+        static readonly CheckBoxState[] CheckStates = { CheckBoxState.UncheckedNormal, CheckBoxState.CheckedNormal, CheckBoxState.CheckedDisabled };
+        static int StateImage(Row r) { return r.Locked ? 2 : r.Selected ? 1 : 0; }
 
         ImageList CheckImages()
         {
             int sz = (int)Math.Round(16 * DeviceDpi / 96.0);
             var il = new ImageList { ImageSize = new Size(sz, sz), ColorDepth = ColorDepth.Depth32Bit };
-            foreach (var state in new[] { System.Windows.Forms.VisualStyles.CheckBoxState.UncheckedNormal, System.Windows.Forms.VisualStyles.CheckBoxState.CheckedNormal, System.Windows.Forms.VisualStyles.CheckBoxState.CheckedDisabled })
+            foreach (var state in CheckStates)
             {
-                var bmp = new Bitmap(sz, sz);
+                var bmp = new Bitmap(sz, sz); // ImageList keeps the bitmap and creates its handle later, so no using here
                 using (var g = Graphics.FromImage(bmp))
                 {
                     var glyph = CheckBoxRenderer.GetGlyphSize(g, state);

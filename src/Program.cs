@@ -42,7 +42,8 @@ namespace Defaults4Me
         {
             foreach (var r in rows)
             {
-                string res = r.Result == null ? (r.Already ? "  " + Lang.T("state.same") : "") : "  -> " + Lang.T("result." + r.Result.ToString().ToLowerInvariant());
+                string res = r.StatusText();
+                if (res.Length > 0) res = (r.Result != null ? "  -> " : "  ") + res;
                 Console.WriteLine("  {0,-8} {1,-10} {2,-28} {3}{4}", r.Ext, Lang.T("group." + (r.Group ?? "other")), Trunc(r.Now ?? "", 28), r.Target, res);
             }
         }
@@ -122,8 +123,7 @@ namespace Defaults4Me
                     if (rest.Count == 0) { Help(); return 1; }
                     string problem = Assoc.Problem();
                     if (problem != null) { Console.Error.WriteLine(problem); return 3; }
-                    var rows = Engine.ImportProfile(rest[0]);
-                    if (rest.Contains("--all") || rest.Contains("--alle")) rows.ForEach(r => { r.Selected = true; r.Already = false; });
+                    var rows = Engine.ImportProfile(rest[0], rest.Contains("--all") || rest.Contains("--alle"));
                     Engine.Apply(rows, Path.GetFileName(rest[0]));
                     Print(rows);
                     return Summary(rows);

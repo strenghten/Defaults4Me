@@ -70,9 +70,9 @@ namespace Defaults4Me
         static string Norm(string s) { return new string((s ?? "").Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray()); }
 
         /// <summary>Display name of the app behind a ProgId (for the "now" column).</summary>
-        public static string Describe(string ext, List<App> apps)
+        public static string Describe(string ext, List<App> apps, string pid = null)
         {
-            string pid = Native.EffectiveProgId(ext);
+            pid = pid ?? Native.EffectiveProgId(ext);
             if (pid.Length == 0) return "–";
             foreach (var a in apps) { string p; if (a.Types.TryGetValue(ext, out p) && p.Equals(pid, StringComparison.OrdinalIgnoreCase)) return a.Name; }
             string exe = Native.EffectiveExe(ext);
