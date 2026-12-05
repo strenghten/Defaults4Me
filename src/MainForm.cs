@@ -15,6 +15,8 @@ namespace Defaults4Me
         readonly Dictionary<string, CheckBox> groupBoxes = new Dictionary<string, CheckBox>();
         readonly ListView list = new ListView { View = View.Details, FullRowSelect = true, Dock = DockStyle.Fill, HideSelection = false };
         readonly Button applyBtn = new Button { AutoSize = true }, undoBtn = new Button { AutoSize = true }, settingsBtn = new Button { AutoSize = true }, moreBtn = new Button { AutoSize = true };
+        readonly CheckBox allGroups = new CheckBox { AutoSize = true, AutoCheck = false, ThreeState = true, Margin = new Padding(3, 3, 12, 3) };
+        bool groupsBusy;
         readonly CheckBox allBox = new CheckBox { AutoSize = true, AutoCheck = false, ThreeState = true, Padding = new Padding(0, 4, 10, 0) };
         readonly Label status = new Label { AutoSize = true, Dock = DockStyle.Fill, Padding = new Padding(0, 6, 0, 0) };
         readonly ContextMenuStrip more = new ContextMenuStrip();
@@ -42,10 +44,20 @@ namespace Defaults4Me
             top.Controls.Add(appBox, 1, 0);
             top.Controls.Add(new Label { Text = Lang.T("ui.groups"), AutoSize = true, Padding = new Padding(0, 6, 6, 0) }, 0, 1);
             top.Controls.Add(groupPanel, 1, 1);
+            allGroups.Text = Lang.T("ui.all");
+            allGroups.Click += (s, e) =>
+            {
+                bool on = groupBoxes.Values.Any(c => !c.Checked);   // any unticked → tick all, else untick all
+                groupsBusy = true;
+                foreach (var c in groupBoxes.Values) c.Checked = on;
+                groupsBusy = false;
+                Rebuild();
+            };
+            groupPanel.Controls.Add(allGroups);
             foreach (var g in Groups.All)
             {
                 var cb = new CheckBox { Text = Lang.T("group." + g), AutoSize = true, Checked = true };
-                cb.CheckedChanged += (s, e) => Rebuild();
+                cb.CheckedChanged += (s, e) => { if (!groupsBusy) Rebuild(); };
                 groupBoxes[g] = cb;
                 groupPanel.Controls.Add(cb);
             }
@@ -123,6 +135,8 @@ namespace Defaults4Me
 
         void Rebuild()
         {
+            int g = groupBoxes.Values.Count(c => c.Checked);
+            allGroups.CheckState = g == 0 ? CheckState.Unchecked : g == groupBoxes.Count ? CheckState.Checked : CheckState.Indeterminate;
             var app = appBox.SelectedItem as App;
             if (app == null || apps == null) { rows = new List<Row>(); Fill(); return; }
             var groups = CheckedGroups();
