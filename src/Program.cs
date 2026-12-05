@@ -8,7 +8,7 @@ namespace Defaults4Me
 {
     static class Program
     {
-        public const string Version = "1.0.2";
+        public const string Version = "1.0.3";
 
         [STAThread]
         static int Main(string[] args)

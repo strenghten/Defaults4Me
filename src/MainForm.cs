@@ -15,6 +15,7 @@ namespace Defaults4Me
         readonly Dictionary<string, CheckBox> groupBoxes = new Dictionary<string, CheckBox>();
         readonly ListView list = new ListView { View = View.Details, FullRowSelect = true, Dock = DockStyle.Fill, HideSelection = false };
         readonly Button applyBtn = new Button { AutoSize = true }, undoBtn = new Button { AutoSize = true }, settingsBtn = new Button { AutoSize = true }, moreBtn = new Button { AutoSize = true };
+        readonly CheckBox allBox = new CheckBox { AutoSize = true, AutoCheck = false, ThreeState = true, Padding = new Padding(0, 4, 10, 0) };
         readonly Label status = new Label { AutoSize = true, Dock = DockStyle.Fill, Padding = new Padding(0, 6, 0, 0) };
         readonly ContextMenuStrip more = new ContextMenuStrip();
         List<App> apps;
@@ -61,22 +62,25 @@ namespace Defaults4Me
             list.MouseDoubleClick += click;  // the second click of a fast double-click only raises this
             list.KeyDown += (s, e) =>
             {
+                if (e.Control && e.KeyCode == Keys.A) { foreach (ListViewItem it in list.Items) it.Selected = true; e.Handled = true; return; }
                 if (e.KeyCode != Keys.Space) return;
-                var items = list.SelectedItems.Cast<ListViewItem>().Where(it => !((Row)it.Tag).Locked).ToList();
-                bool on = items.Any(it => !((Row)it.Tag).Selected);   // any unticked → tick all, else untick all
-                foreach (var it in items) SetSelected(it, on);
+                SetAll(list.SelectedItems.Cast<ListViewItem>());
                 UpdateButtons();
                 e.Handled = true;
             };
 
-            var bottom = new TableLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, ColumnCount = 5, Padding = new Padding(10, 4, 10, 10) };
+            var bottom = new TableLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, ColumnCount = 6, Padding = new Padding(10, 4, 10, 10) };
+            bottom.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             for (int i = 0; i < 4; i++) bottom.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            bottom.Controls.Add(status, 0, 0);
-            bottom.Controls.Add(moreBtn, 1, 0);
-            bottom.Controls.Add(settingsBtn, 2, 0);
-            bottom.Controls.Add(undoBtn, 3, 0);
-            bottom.Controls.Add(applyBtn, 4, 0);
+            bottom.Controls.Add(allBox, 0, 0);
+            bottom.Controls.Add(status, 1, 0);
+            bottom.Controls.Add(moreBtn, 2, 0);
+            bottom.Controls.Add(settingsBtn, 3, 0);
+            bottom.Controls.Add(undoBtn, 4, 0);
+            bottom.Controls.Add(applyBtn, 5, 0);
+            allBox.Text = Lang.T("ui.all");
+            allBox.Click += (s, e) => { SetAll(list.Items.Cast<ListViewItem>()); UpdateButtons(); };
             applyBtn.Text = Lang.T("ui.apply");
             undoBtn.Text = Lang.T("ui.undo");
             settingsBtn.Text = Lang.T("ui.settings");
@@ -152,6 +156,14 @@ namespace Defaults4Me
             if (r != null) SetSelected(it, !r.Selected);
         }
 
+        /// <summary>Any unticked → tick all, else untick all (locked rows stay as they are).</summary>
+        static void SetAll(IEnumerable<ListViewItem> items)
+        {
+            var open = items.Where(it => !((Row)it.Tag).Locked).ToList();
+            bool on = open.Any(it => !((Row)it.Tag).Selected);
+            foreach (var it in open) SetSelected(it, on);
+        }
+
         static void SetSelected(ListViewItem it, bool on)
         {
             var r = it.Tag as Row;
@@ -192,7 +204,9 @@ namespace Defaults4Me
 
         void UpdateButtons()
         {
-            int n = rows.Count(r => r.Selected);
+            int n = rows.Count(r => r.Selected), open = rows.Count(r => !r.Locked);
+            allBox.Enabled = open > 0;
+            allBox.CheckState = n == 0 ? CheckState.Unchecked : n >= open ? CheckState.Checked : CheckState.Indeterminate;
             applyBtn.Text = Lang.T("ui.apply") + (n > 0 ? " (" + n + ")" : "");
             applyBtn.Enabled = n > 0 && problem == null;
             var last = Store.LastUndo();
