@@ -15,8 +15,8 @@ namespace Defaults4Me
         public bool Selected = true, Already;
         public SetResult? Result;
 
-        /// <summary>Already the default and untouched in this run: shown greyed, cannot be ticked.</summary>
-        public bool Locked { get { return Already && Result == null; } }
+        /// <summary>Already the default (before or after this run): shown greyed, cannot be ticked.</summary>
+        public bool Locked { get { return Already && (Result == null || Result == SetResult.Ok); } }
 
         public string StatusText()
         {
@@ -49,7 +49,12 @@ namespace Defaults4Me
             var todo = rows.Where(r => r.Selected).ToList();
             if (todo.Count == 0) return;
             Store.SaveUndo(label, todo.Select(r => new KeyValuePair<string, string>(r.Ext, Assoc.UserChoice(r.Ext))));
-            foreach (var r in todo) r.Result = Assoc.Set(r.Ext, r.Target);
+            foreach (var r in todo)
+            {
+                r.Result = Assoc.Set(r.Ext, r.Target);
+                r.Selected = false;                       // done: a second Apply must not repeat it
+                r.Already = r.Result == SetResult.Ok;
+            }
         }
 
         public static List<Row> Undo()
@@ -62,12 +67,18 @@ namespace Defaults4Me
             return rows;
         }
 
-        /// <summary>force: select every row, even those already set.</summary>
-        public static List<Row> ImportProfile(string file, bool force = false)
+        /// <summary>force: select every row, even those already set. apps: also fill the "now" column.</summary>
+        public static List<Row> ImportProfile(string file, bool force = false, List<App> apps = null)
         {
             var rows = Store.ReadPairs(file).Where(p => p.Value.Length > 0)
                 .Select(p => new Row { Ext = p.Key, Target = p.Value, Group = Groups.Of(p.Key) }).ToList();
-            if (!force) foreach (var r in rows) r.Mark(Native.EffectiveProgId(r.Ext));
+            if (force && apps == null) return rows;
+            foreach (var r in rows)
+            {
+                string pid = Native.EffectiveProgId(r.Ext);
+                if (apps != null) r.Now = Apps.Describe(r.Ext, apps, pid);
+                if (!force) r.Mark(pid);
+            }
             return rows;
         }
 

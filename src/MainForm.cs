@@ -56,8 +56,18 @@ namespace Defaults4Me
             list.Columns.Add(Lang.T("col.status"), 170);
             list.ColumnClick += (s, e) => { sortDesc = sortCol == e.Column && !sortDesc; sortCol = e.Column; Fill(); };
             list.StateImageList = CheckImages();
-            list.MouseClick += (s, e) => { var h = list.HitTest(e.Location); if (h.Item != null && h.Location == ListViewHitTestLocations.StateImage) { Toggle(h.Item); UpdateButtons(); } };
-            list.KeyDown += (s, e) => { if (e.KeyCode == Keys.Space) { foreach (ListViewItem it in list.SelectedItems) Toggle(it); UpdateButtons(); e.Handled = true; } };
+            MouseEventHandler click = (s, e) => { if (e.Button != MouseButtons.Left) return; var h = list.HitTest(e.Location); if (h.Item != null && h.Location == ListViewHitTestLocations.StateImage) { Toggle(h.Item); UpdateButtons(); } };
+            list.MouseClick += click;
+            list.MouseDoubleClick += click;  // the second click of a fast double-click only raises this
+            list.KeyDown += (s, e) =>
+            {
+                if (e.KeyCode != Keys.Space) return;
+                var items = list.SelectedItems.Cast<ListViewItem>().Where(it => !((Row)it.Tag).Locked).ToList();
+                bool on = items.Any(it => !((Row)it.Tag).Selected);   // any unticked → tick all, else untick all
+                foreach (var it in items) SetSelected(it, on);
+                UpdateButtons();
+                e.Handled = true;
+            };
 
             var bottom = new TableLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, ColumnCount = 5, Padding = new Padding(10, 4, 10, 10) };
             bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -139,9 +149,24 @@ namespace Defaults4Me
         static void Toggle(ListViewItem it)
         {
             var r = it.Tag as Row;
+            if (r != null) SetSelected(it, !r.Selected);
+        }
+
+        static void SetSelected(ListViewItem it, bool on)
+        {
+            var r = it.Tag as Row;
             if (r == null || r.Locked) return;
-            r.Selected = !r.Selected;
+            r.Selected = on;
             it.StateImageIndex = StateImage(r);
+        }
+
+        // Per-monitor DPI: redraw the checkbox images at the new size
+        protected override void OnDpiChanged(DpiChangedEventArgs e)
+        {
+            base.OnDpiChanged(e);
+            var old = list.StateImageList;
+            list.StateImageList = CheckImages();
+            if (old != null) old.Dispose();
         }
 
         // Order of the images built in CheckImages().
@@ -257,8 +282,7 @@ namespace Defaults4Me
             {
                 if (d.ShowDialog(this) != DialogResult.OK) return;
                 List<Row> r;
-                try { r = Engine.ImportProfile(d.FileName); } catch (Exception ex) { MessageBox.Show(this, ex.Message); return; }
-                foreach (var x in r) x.Now = Apps.Describe(x.Ext, apps);
+                try { r = Engine.ImportProfile(d.FileName, false, apps); } catch (Exception ex) { MessageBox.Show(this, ex.Message); return; }
                 rows = r;
                 importLabel = Path.GetFileName(d.FileName);
                 Text = "Defaults4Me – " + importLabel;
